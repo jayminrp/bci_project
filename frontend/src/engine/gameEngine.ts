@@ -259,7 +259,7 @@ export class NeuroCatGameEngine {
     this.activePrediction = prediction;
   }
 
-  /** Manual steering is for the simulation only, so it cannot inflate a decoded run. */
+  /** Manual steering is off while EEG is streaming, so it cannot inflate a decoded run. */
   public setManualEnabled(enabled: boolean): void {
     this.manualEnabled = enabled;
     this.pressedKeys.clear();

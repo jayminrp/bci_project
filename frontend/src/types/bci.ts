@@ -11,7 +11,7 @@ export type SubjectId =
   | 'A08'
   | 'A09';
 
-export type ConnectionStatus = 'CONNECTED' | 'RECONNECTING' | 'SIMULATED';
+export type ConnectionStatus = 'CONNECTED' | 'RECONNECTING';
 
 export interface MIProbabilities {
   left: number;
@@ -61,7 +61,13 @@ export type ServerMessage =
   | DecoderWindow
   | StreamStatus
   | { type: 'cue'; trial: number }
-  | { type: 'end' };
+  | { type: 'end' }
+  | { type: 'subject_ack'; accepted: boolean; reason: string }
+  | { type: 'demo_error'; detail: string };
+
+/** Playback speeds the backend accepts; 1 is real time. */
+export const DEMO_SPEEDS = [1, 10] as const;
+export type DemoSpeed = (typeof DEMO_SPEEDS)[number];
 
 /** A final decision after the confidence gate. */
 export interface TrialResult {

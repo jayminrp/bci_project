@@ -21,7 +21,7 @@ interface GameViewportProps {
   command: MIClass | null;
   lastResult: TrialResult | null;
   threshold: number;
-  simulated: boolean;
+  manual: boolean;
   /** Changes when a new run starts. */
   runId: number;
   hud: GameHUDState;
@@ -38,7 +38,7 @@ export function GameViewport({
   command,
   lastResult,
   threshold,
-  simulated,
+  manual,
   runId,
   hud,
   onHUDUpdate,
@@ -92,8 +92,8 @@ export function GameViewport({
   }, [command]);
 
   useEffect(() => {
-    engineRef.current?.setManualEnabled(simulated);
-  }, [simulated]);
+    engineRef.current?.setManualEnabled(manual);
+  }, [manual]);
 
   useEffect(() => {
     engineRef.current?.resetScore();
@@ -321,9 +321,9 @@ export function GameViewport({
               </div>
             )}
 
-            {simulated && (
+            {manual && (
               <div className="pointer-events-none hidden sm:block absolute bottom-3 left-3 bg-[#0C0E14]/82 border border-[#2A324B] px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-400">
-                SIMULATED · WASD / Arrows or D-Pad to steer
+                NO EEG STREAM · WASD / Arrows or D-Pad to steer
               </div>
             )}
 

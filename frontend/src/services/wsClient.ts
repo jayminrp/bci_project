@@ -1,6 +1,7 @@
 import type {
   ConnectionStatus,
   DecoderWindow,
+  DemoSpeed,
   EEGFrame,
   MIClass,
   ServerMessage,
@@ -85,6 +86,14 @@ export function parseMessage(raw: string): ServerMessage | null {
         demo: d.demo === true,
       };
     }
+    case 'subject_ack':
+      return {
+        type: 'subject_ack',
+        accepted: d.accepted === true,
+        reason: typeof d.reason === 'string' ? d.reason : '',
+      };
+    case 'demo_error':
+      return { type: 'demo_error', detail: typeof d.detail === 'string' ? d.detail : 'unknown error' };
     default:
       return null;
   }
@@ -144,6 +153,13 @@ export class BCIWebSocketClient {
       socket.onopen = socket.onmessage = socket.onclose = null;
       socket.close(1000, 'Client disconnect');
     }
+  }
+
+  /** Ask the backend to play a recorded session. False if not connected. */
+  public playSubject(subject: SubjectId, speed: DemoSpeed): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ type: 'select_subject', subject, speed }));
+    return true;
   }
 
   private emitStatus(status: ConnectionStatus): void {

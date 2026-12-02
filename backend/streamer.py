@@ -1,4 +1,5 @@
 import argparse
+import sys
 import time
 import numpy as np
 import mne
@@ -39,6 +40,9 @@ print(f"เริ่มสตรีม {len(cue_idx)} trials | SPEED x{SPEED}")
 pending = list(cue_idx)
 t_next = time.perf_counter()
 for s in range(start, end, CHUNK):
+    if not (eeg.have_consumers() and mk.have_consumers()):
+        # ถ้าเล่นต่อ receiver ที่มาทีหลังจะเริ่มนับ trial ผิดตำแหน่ง เฉลยจะเหลื่อม
+        sys.exit("receiver หลุด หยุดสตรีม")
     pos = s - start
     while pending and pending[0] < pos + CHUNK:     # ส่ง marker ก่อนก้อนที่มี cue
         mk.push_sample([str(pending.pop(0))])

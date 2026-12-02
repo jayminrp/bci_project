@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { Monitor, Radio, Settings2, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Monitor, Radio, Settings2, Volume2, VolumeX } from 'lucide-react';
 import { BIOMES, SUBJECT_LIST } from '../../engine/biomes';
-import type { ConnectionStatus, SubjectId } from '../../types/bci';
+import { DEMO_SPEEDS, type ConnectionStatus, type DemoSpeed, type SubjectId } from '../../types/bci';
 
 interface HeaderBarProps {
   status: ConnectionStatus;
   streamLabel: string;
-  /** Subject fixed by the running stream; null when the user may choose. */
-  lockedSubject: SubjectId | null;
+  /** Subject requested but not streaming yet. */
+  pendingSubject: SubjectId | null;
   activeSubject: SubjectId;
   onSelectSubject: (subject: SubjectId) => void;
-  mockMode: boolean;
-  onToggleMockMode: () => void;
+  demoSpeed: DemoSpeed;
+  onChangeDemoSpeed: (speed: DemoSpeed) => void;
   crtEnabled: boolean;
   onToggleCrt: () => void;
   sfxEnabled: boolean;
@@ -23,11 +23,11 @@ interface HeaderBarProps {
 export function HeaderBar({
   status,
   streamLabel,
-  lockedSubject,
+  pendingSubject,
   activeSubject,
   onSelectSubject,
-  mockMode,
-  onToggleMockMode,
+  demoSpeed,
+  onChangeDemoSpeed,
   crtEnabled,
   onToggleCrt,
   sfxEnabled,
@@ -41,16 +41,12 @@ export function HeaderBar({
   const statusColor =
     status === 'CONNECTED'
       ? 'text-[#39FF14]'
-      : status === 'SIMULATED'
-        ? 'text-[#00F0FF]'
-        : 'text-[#FFE600]';
+      : 'text-[#FFE600]';
 
   const statusDotBg =
     status === 'CONNECTED'
       ? 'bg-[#39FF14]'
-      : status === 'SIMULATED'
-        ? 'bg-[#00F0FF]'
-        : 'bg-[#FFE600]';
+      : 'bg-[#FFE600]';
 
   const handleSaveWs = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +60,7 @@ export function HeaderBar({
         {/* Top Row: Brand + Section Links + Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Brand Title & Connection Telemetry */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
             <h1 className="font-pixel text-xs sm:text-[13px] tracking-tight text-amber-300 whitespace-nowrap shrink-0">
               NEUROCAT 2A
             </h1>
@@ -109,20 +105,48 @@ export function HeaderBar({
           </nav>
 
           {/* Controls */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleMockMode}
-              className={`pixel-btn px-2.5 py-1.5 min-h-[36px] flex items-center gap-1.5 font-mono-tech text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-                mockMode
-                  ? 'bg-[#0C3642] border-[#00F0FF] text-[#00F0FF]'
-                  : 'bg-[#171D2E] text-slate-300 hover:text-white'
-              }`}
-              title="Switch between the live backend and a synthetic signal"
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              role="group"
+              aria-label="Signal source"
+              className="flex items-center gap-1.5 shrink-0"
             >
-              <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{mockMode ? 'Simulated' : 'Live WS'}</span>
-            </button>
+              <span
+                className="pixel-btn px-2.5 py-1.5 min-h-[36px] flex items-center gap-1.5 font-mono-tech text-xs font-semibold bg-[#0C3642] border-[#00F0FF] text-[#00F0FF]"
+                title="Plays recorded EEG from the dataset. Choose a subject below."
+              >
+                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                Demonstration
+              </span>
+              <button
+                type="button"
+                disabled
+                title="Reserved for a future EEG device. Not implemented."
+                className="pixel-btn px-2.5 py-1.5 min-h-[36px] flex items-center gap-1.5 font-mono-tech text-xs bg-[#151A28] text-slate-400 cursor-not-allowed"
+              >
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                Real EEG (locked)
+              </button>
+            </div>
+
+            <div role="group" aria-label="Playback speed for the next subject" className="flex shrink-0">
+              {DEMO_SPEEDS.map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  aria-pressed={speed === demoSpeed}
+                  onClick={() => onChangeDemoSpeed(speed)}
+                  title={`Play the next selected subject at ${speed}x${speed === 1 ? ' (real time)' : ''}`}
+                  className={`pixel-btn px-2 py-1.5 min-h-[36px] font-mono-tech text-xs cursor-pointer ${
+                    speed === demoSpeed
+                      ? 'bg-[#212A42] border-amber-300 text-amber-300'
+                      : 'bg-[#171D2E] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  x{speed}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
@@ -204,12 +228,9 @@ export function HeaderBar({
                 key={subj}
                 type="button"
                 onClick={() => onSelectSubject(subj)}
-                disabled={lockedSubject !== null && subj !== lockedSubject}
-                title={
-                  lockedSubject !== null && subj !== lockedSubject
-                    ? `Stream is ${lockedSubject}. Run: python streamer.py --subject ${subj}`
-                    : `${subj}: ${biome.fullName}`
-                }
+                disabled={pendingSubject !== null}
+                aria-pressed={isActive}
+                title={`Play the recorded EEG of ${subj} (${biome.fullName})`}
                 className={`pixel-btn px-2 py-1.5 flex items-center justify-between sm:flex-col sm:justify-center whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-amber-300 ${
                   isActive
                     ? 'bg-[#212A42] border-amber-300 text-white'

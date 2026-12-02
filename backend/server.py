@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from config import report_path
+from demo import DemoPlayer
 from engine import run_engine
 
 log = logging.getLogger("uvicorn.error")
@@ -73,6 +74,17 @@ async def close_all():
         await c.close(1011, "engine failed")
 
 
+def external_stream():
+    return last_status.get("state") == "streaming"
+
+
+def demo_failed(subject, detail):
+    publish({"type": "demo_error", "subject": subject, "detail": detail})
+
+
+player = DemoPlayer(demo_failed)
+
+
 def engine_worker(loop):
     """ถ้า engine พัง ต้องแจ้งทั้ง log และไคลเอนต์ ไม่ปล่อยให้หน้าจอค้างเงียบ ๆ"""
     try:
@@ -90,6 +102,7 @@ async def lifespan(app):
     thread = threading.Thread(target=engine_worker, args=(asyncio.get_running_loop(),), daemon=True)
     thread.start()
     yield
+    await player.stop()
     stop.set()
     await asyncio.to_thread(thread.join, 5)
 
@@ -99,7 +112,7 @@ app.add_middleware(CORSMiddleware, allow_methods=["GET"],
                    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"])
 
 
-def reply(text):
+async def reply(text):
     """ตอบข้อความจากหน้าเว็บ คืน None ถ้าไม่รู้จัก"""
     try:
         msg = json.loads(text)
@@ -110,10 +123,9 @@ def reply(text):
     if msg.get("type") == "ping":
         return {"type": "pong"}
     if msg.get("type") == "select_subject":
-        # subject ถูกกำหนดโดยสตรีม ไม่ใช่หน้าเว็บ จึงตอบตามจริงว่าตรงหรือไม่
-        current = last_status.get("subject")
-        return {"type": "subject_ack", "requested": msg.get("subject"), "active": current,
-                "accepted": current is not None and msg.get("subject") == current}
+        reason = await player.start(msg.get("subject"), msg.get("speed", 1), external_stream)
+        return {"type": "subject_ack", "requested": msg.get("subject"),
+                "accepted": reason is None, "reason": reason}
     return None
 
 
@@ -128,8 +140,8 @@ async def serve(ws, types=None):
     sender = asyncio.create_task(client.sender())
     try:
         while True:
-            answer = reply(await ws.receive_text())
-            if answer and types is None:
+            text = await ws.receive_text()
+            if types is None and (answer := await reply(text)):
                 client.offer(answer)
     except WebSocketDisconnect:
         pass

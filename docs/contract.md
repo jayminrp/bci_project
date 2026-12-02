@@ -24,8 +24,13 @@ window (ทุก 0.1 s ในช่วง 2.5-3.0 s หลัง cue):
 
 หน้าเว็บส่งได้
 - {"type":"ping"} -> {"type":"pong"}
-- {"type":"select_subject","subject":"A03"} -> {"type":"subject_ack","requested":"A03","active":"A01","accepted":false}
-  subject ถูกกำหนดโดยสตรีม (streamer.py --subject) ไม่ใช่หน้าเว็บ
+- {"type":"select_subject","subject":"A03","speed":1} -> เปิดเล่นไฟล์ A03E จริง (speed 1 หรือ 10)
+  ตอบ {"type":"subject_ack","requested":"A03","accepted":true,"reason":null}
+  accepted:true = เริ่มเปิดแล้ว ส่วนเริ่มเล่นจริงดูที่ status streaming
+- ถ้าตัวเล่นพังกลางทาง server ส่ง {"type":"demo_error","subject":"A03","detail":"..."}
+
+เล่นได้ทีละคน และปฏิเสธถ้ามี streamer.py ที่เปิดเองทำงานอยู่
+Real EEG เป็นปุ่มล็อกบนหน้าเว็บเท่านั้น ยังไม่มีการเชื่อมต่ออุปกรณ์
 
 ## GET http://127.0.0.1:8000/api/report/A01
 

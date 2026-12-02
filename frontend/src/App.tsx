@@ -8,7 +8,6 @@ import { EEGChart, type EEGChartHandle } from './components/EEGChart';
 import { GameViewport } from './components/GameViewport';
 import { InterpretationPanel } from './components/InterpretationPanel';
 import { soundFX } from './engine/soundFx';
-import { MockBCIStream } from './services/mockStream';
 import { apiBase, useReport } from './services/report';
 import { wsClient } from './services/wsClient';
 import {
@@ -16,6 +15,7 @@ import {
   type CatCustomization,
   type ConnectionStatus,
   type DecoderWindow,
+  type DemoSpeed,
   type GameHUDState,
   type GamePlayState,
   type MIClass,
@@ -50,7 +50,9 @@ const FALLBACK_THRESHOLD = 0.5; // used only until a report is available
 
 export default function App() {
   const [activeSubject, setActiveSubject] = useState<SubjectId>('A01');
-  const [simulated, setSimulated] = useState(false);
+  const [pendingSubject, setPendingSubject] = useState<SubjectId | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [demoSpeed, setDemoSpeed] = useState<DemoSpeed>(1);
   const [status, setStatus] = useState<ConnectionStatus>('RECONNECTING');
   const [stream, setStream] = useState<StreamStatus | null>(null);
   const [crtEnabled, setCrtEnabled] = useState(false);
@@ -145,6 +147,8 @@ export default function App() {
           setStream(m);
           if (m.state === 'streaming') {
             speedRef.current = m.speed;
+            setPendingSubject(null);
+            setDemoError(null);
             if (m.subject) setActiveSubject(m.subject);
             setManualThreshold(null);
             resetRun();
@@ -155,6 +159,16 @@ export default function App() {
         case 'end':
           stopCommand();
           setStream((s) => (s ? { ...s, state: 'ended' } : s));
+          break;
+        case 'subject_ack':
+          if (!m.accepted) {
+            setPendingSubject(null);
+            setDemoError(m.reason);
+          }
+          break;
+        case 'demo_error':
+          setPendingSubject(null);
+          setDemoError(m.detail);
           break;
         case 'cue':
           setLive(null);
@@ -168,16 +182,11 @@ export default function App() {
     resetRun();
     setStream(null);
     speedRef.current = 1;
-    if (simulated) {
-      setStatus('SIMULATED');
-      const mock = new MockBCIStream(handleMessage);
-      mock.start();
-      return () => mock.stop();
-    }
     const offStatus = wsClient.onStatusChange((next) => {
       setStatus(next);
       if (next !== 'CONNECTED') {
         setStream(null);
+        setPendingSubject(null);
         stopCommand();
       }
     });
@@ -188,15 +197,18 @@ export default function App() {
       offMessage();
       wsClient.disconnect();
     };
-  }, [simulated, handleMessage, resetRun, stopCommand]);
+  }, [handleMessage, resetRun, stopCommand]);
 
   useEffect(() => stopCommand, [stopCommand]);
 
   const handleSelectSubject = useCallback((subject: SubjectId) => {
-    setActiveSubject(subject);
-    setManualThreshold(null);
+    // While connected, the subject changes when its signal actually starts playing,
+    // so the page never shows one subject's name over another's signal.
+    setDemoError(null);
+    if (wsClient.playSubject(subject, demoSpeed)) setPendingSubject(subject);
+    else setActiveSubject(subject);
     soundFX.playSubjectSwitch();
-  }, []);
+  }, [demoSpeed]);
 
   const handleToggleSfx = useCallback(() => {
     setSfxEnabled((prev) => {
@@ -213,8 +225,8 @@ export default function App() {
   }, []);
 
   const streaming = stream?.state === 'streaming';
-  const streamLabel = simulated
-    ? 'synthetic signal, not decoded EEG'
+  const streamLabel = pendingSubject
+    ? `loading ${pendingSubject}…`
     : stream
       ? `${stream.state}${stream.subject ? ` · ${stream.subject}` : ''}${
           streaming && stream.demo ? ` · recorded, x${stream.speed}` : ''
@@ -226,11 +238,11 @@ export default function App() {
       <HeaderBar
         status={status}
         streamLabel={streamLabel}
-        lockedSubject={streaming ? stream.subject : null}
+        pendingSubject={pendingSubject}
         activeSubject={activeSubject}
         onSelectSubject={handleSelectSubject}
-        mockMode={simulated}
-        onToggleMockMode={() => setSimulated((prev) => !prev)}
+        demoSpeed={demoSpeed}
+        onChangeDemoSpeed={setDemoSpeed}
         crtEnabled={crtEnabled}
         onToggleCrt={() => setCrtEnabled((prev) => !prev)}
         sfxEnabled={sfxEnabled}
@@ -239,12 +251,12 @@ export default function App() {
         onChangeWsUrl={handleChangeWsUrl}
       />
 
-      {simulated && (
+      {demoError && (
         <div
-          role="status"
+          role="alert"
           className="bg-amber-300 text-black font-mono-tech text-xs font-bold text-center py-1.5 px-3"
         >
-          ⚠ SIMULATED: synthetic signal and random decisions. Nothing here is a result.
+          ⚠ Cannot play: {demoError}
         </div>
       )}
 
@@ -267,7 +279,7 @@ export default function App() {
               </div>
             </div>
             <span className="font-mono-tech text-xs text-slate-400">
-              {simulated ? 'Synthetic' : `BCI Competition IV 2a · ${activeSubject}`}
+              Recorded EEG · BCI Competition IV 2a · {activeSubject} session E
               {live && ` · trial ${live.trial}, window ${live.index + 1}/6`}
             </span>
           </div>
@@ -307,7 +319,7 @@ export default function App() {
           command={command}
           lastResult={history[history.length - 1] ?? null}
           threshold={threshold}
-          simulated={simulated}
+          manual={!streaming}
           runId={runId}
           hud={hud}
           onHUDUpdate={setHud}

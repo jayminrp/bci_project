@@ -35,17 +35,19 @@ def run_engine(emit, stop_event):
     """รับสตรีมทีละรอบจนกว่าจะสั่งหยุด"""
     while not stop_event.is_set():
         emit({"type": "status", "state": "waiting"})
-        eeg_in = connect(EEG_STREAM, stop_event)
-        mk_in = connect(MARKER_STREAM, stop_event)
-        if eeg_in is None or mk_in is None:
-            return
-        try:
+        eeg_in = mk_in = None
+        try:                          # สตรีมอาจถูกปิดระหว่างเชื่อมต่อ (เช่นเปลี่ยน subject เร็ว ๆ)
+            eeg_in = connect(EEG_STREAM, stop_event)
+            mk_in = connect(MARKER_STREAM, stop_event)
+            if eeg_in is None or mk_in is None:
+                return
             run_session(eeg_in, mk_in, emit, stop_event)
         except (LostError, LslTimeout, TimeoutError) as e:
             emit({"type": "status", "state": "lost", "detail": str(e)})
         finally:
-            eeg_in.close_stream()
-            mk_in.close_stream()
+            for inlet in (eeg_in, mk_in):
+                if inlet is not None:
+                    inlet.close_stream()
         stop_event.wait(RECONNECT_WAIT)
 
 
