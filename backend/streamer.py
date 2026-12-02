@@ -1,11 +1,17 @@
+import argparse
 import time
 import numpy as np
 import mne
 from pylsl import StreamInfo, StreamOutlet
 from config import *
 
-GDF = DATA_DIR / "A01E.gdf"
-SPEED = 10          # 1 = เวลาจริง (ทั้งไฟล์ราว 35-40 นาที), 10 = เร็วขึ้น 10 เท่าไว้ทดสอบ
+args = argparse.ArgumentParser(description="จำลองสตรีม EEG จากไฟล์ชุด E")
+args.add_argument("--subject", default="A01", choices=[f"A0{i}" for i in range(1, 10)])
+args.add_argument("--speed", type=float, default=10, help="1 = เวลาจริง (ราว 35-40 นาที)")
+args = args.parse_args()
+
+GDF = DATA_DIR / f"{args.subject}E.gdf"
+SPEED = args.speed
 
 raw = mne.io.read_raw_gdf(GDF, preload=True)
 events, ev = mne.events_from_annotations(raw)
@@ -17,7 +23,12 @@ start = max(int(cues[0]) - 10 * FS, 0)             # เริ่มก่อน
 cue_idx = [int(c) - start for c in cues]           # ตำแหน่ง cue นับจากจุดเริ่มสตรีม
 end = int(cues[-1]) + 4 * FS
 
-eeg = StreamOutlet(StreamInfo(EEG_STREAM, "EEG", N_CHANS, FS, "float32", "sim-eeg"))
+info = StreamInfo(EEG_STREAM, "EEG", N_CHANS, FS, "float32", "sim-eeg")
+meta = info.desc()
+meta.append_child_value("subject", args.subject)
+meta.append_child_value("demo", "1")                # มีเฉลย ใช้ทดสอบเท่านั้น
+meta.append_child_value("speed", f"{SPEED:g}")
+eeg = StreamOutlet(info)
 mk = StreamOutlet(StreamInfo(MARKER_STREAM, "Markers", 1, 0, "string", "sim-mk"))
 
 print("รอ receiver เชื่อมต่อ...")
