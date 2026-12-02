@@ -15,4 +15,3 @@ WIN_TMIN, WIN_TMAX = 0.5, 2.5      # วินาทีหลัง cue
 CHUNK = 25                          # 0.1 วินาทีต่อก้อน
 EEG_STREAM = "NeuroPlay-EEG"
 MARKER_STREAM = "NeuroPlay-Markers"
-MODEL_PATH = "csp_lda.joblib"
