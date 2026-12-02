@@ -1,17 +1,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import type { EEGSample, MIClass } from '../types/bci';
+import type { EEGFrame, EEGSample } from '../types/bci';
 
 export interface EEGChartHandle {
-  pushSamples: (samples: EEGSample[]) => void;
+  pushFrame: (frame: EEGFrame) => void;
   clear: () => void;
 }
 
-interface EEGChartProps {
-  activePrediction: MIClass | null;
-}
-
-const BUFFER_SIZE = 240;
+const BUFFER_SIZE = 1000; // 4 s at 250 Hz
+const RMS_WINDOW = 250; // 1 s
 type GainScale = 25 | 50 | 100;
 
 const CHANNELS: Array<{
@@ -20,16 +17,14 @@ const CHANNELS: Array<{
   sublabel: string;
   color: string;
 }> = [
-  { key: 'C3', label: 'C3', sublabel: 'L-MOTOR', color: '#00F0FF' },
-  { key: 'Cz', label: 'Cz', sublabel: 'CENTRAL', color: '#39FF14' },
-  { key: 'C4', label: 'C4', sublabel: 'R-MOTOR', color: '#FF6B00' },
+  { key: 'C3', label: 'C3', sublabel: 'L-MOTOR', color: '#9085E9' },
+  { key: 'Cz', label: 'Cz', sublabel: 'CENTRAL', color: '#C98500' },
+  { key: 'C4', label: 'C4', sublabel: 'R-MOTOR', color: '#D55181' },
 ];
 
-export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
-  function EEGChart({ activePrediction }, ref) {
+export const EEGChart = forwardRef<EEGChartHandle>(
+  function EEGChart(_, ref) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
-    const predictionRef = useRef<MIClass | null>(activePrediction);
-    predictionRef.current = activePrediction;
 
     const [gainScale, setGainScale] = useState<GainScale>(50);
     const gainScaleRef = useRef<GainScale>(50);
@@ -54,7 +49,7 @@ export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
     });
 
     useImperativeHandle(ref, () => ({
-      pushSamples(samples: EEGSample[]) {
+      pushFrame({ samples }: EEGFrame) {
         if (frozenRef.current) return;
         const buf = buffersRef.current;
         for (let i = 0; i < samples.length; i++) {
@@ -126,23 +121,11 @@ export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
         }
 
         const buf = buffersRef.current;
-        const pred = predictionRef.current;
         const maxUv = gainScaleRef.current;
 
         CHANNELS.forEach((ch, laneIdx) => {
           const topY = laneIdx * laneH;
           const midY = topY + laneH / 2;
-
-          // Active ERD highlight
-          const isHighlighted =
-            (pred === 'left' && ch.key === 'C4') ||
-            (pred === 'right' && ch.key === 'C3') ||
-            (pred === 'feet' && ch.key === 'Cz');
-
-          if (isHighlighted) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-            ctx.fillRect(leftPad, topY, plotW, laneH);
-          }
 
           // Lane divider
           if (laneIdx > 0) {
@@ -172,11 +155,10 @@ export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
             ctx.fillText(ch.sublabel, 8, midY + 11);
           }
 
-          // Waveform trace + RMS computation over last 40 samples
+          // Waveform trace + RMS computation over the last second
           const data = buf[ch.key];
           const amplitudeScale = (laneH * 0.4) / maxUv;
           let sumSq = 0;
-          const rmsWindow = 40;
 
           ctx.strokeStyle = ch.color;
           ctx.lineWidth = 1.6;
@@ -185,7 +167,7 @@ export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
           for (let i = 0; i < BUFFER_SIZE; i++) {
             const idx = (buf.writeIdx + i) % BUFFER_SIZE;
             const val = data[idx];
-            if (i >= BUFFER_SIZE - rmsWindow) {
+            if (i >= BUFFER_SIZE - RMS_WINDOW) {
               sumSq += val * val;
             }
             const px = leftPad + (i / (BUFFER_SIZE - 1)) * plotW;
@@ -207,7 +189,7 @@ export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
           ctx.fillRect(Math.round(leftPad + plotW - 2), Math.round(dotY - 2), 4, 4);
 
           // Right-side RMS readout
-          const rms = Math.sqrt(sumSq / rmsWindow);
+          const rms = Math.sqrt(sumSq / RMS_WINDOW);
           ctx.fillStyle = '#94A3B8';
           ctx.font = '10px "JetBrains Mono", monospace';
           ctx.textAlign = 'right';
@@ -234,7 +216,7 @@ export const EEGChart = forwardRef<EEGChartHandle, EEGChartProps>(
               TIME-DOMAIN EEG WAVEFORM
             </h3>
             <span className="hidden sm:inline font-mono-tech text-[11px] text-slate-400">
-              C3 · Cz · C4
+              C3 · Cz · C4 · 4–38 Hz filtered · last 4 s
             </span>
           </div>
 

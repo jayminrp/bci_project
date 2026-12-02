@@ -10,17 +10,23 @@ import {
   type GamePlayState,
   type MIClass,
   type SubjectId,
+  type TrialResult,
 } from '../types/bci';
 import { CatCustomizer } from './CatCustomizer';
 import { CatPreviewCanvas } from './CatPreviewCanvas';
 
 interface GameViewportProps {
   subject: SubjectId;
-  activePrediction: MIClass | null;
+  /** Accepted command while it is still active, else null. */
+  command: MIClass | null;
+  lastResult: TrialResult | null;
+  threshold: number;
+  simulated: boolean;
+  /** Changes when a new run starts. */
+  runId: number;
   hud: GameHUDState;
   onHUDUpdate: (hud: GameHUDState) => void;
   crtEnabled: boolean;
-  mockMode: boolean;
   gameState: GamePlayState;
   onChangeGameState: (next: GamePlayState) => void;
   customization: CatCustomization;
@@ -29,11 +35,14 @@ interface GameViewportProps {
 
 export function GameViewport({
   subject,
-  activePrediction,
+  command,
+  lastResult,
+  threshold,
+  simulated,
+  runId,
   hud,
   onHUDUpdate,
   crtEnabled,
-  mockMode,
   gameState,
   onChangeGameState,
   customization,
@@ -79,8 +88,16 @@ export function GameViewport({
   }, [subject]);
 
   useEffect(() => {
-    engineRef.current?.setPrediction(activePrediction);
-  }, [activePrediction]);
+    engineRef.current?.setPrediction(command);
+  }, [command]);
+
+  useEffect(() => {
+    engineRef.current?.setManualEnabled(simulated);
+  }, [simulated]);
+
+  useEffect(() => {
+    engineRef.current?.resetScore();
+  }, [runId]);
 
   useEffect(() => {
     engineRef.current?.setCustomization(customization);
@@ -91,10 +108,10 @@ export function GameViewport({
   }, [gameState]);
 
   const biome = BIOMES[subject];
-  const activeMeta = activePrediction ? MI_CLASS_META[activePrediction] : null;
+  const activeMeta = command ? MI_CLASS_META[command] : null;
 
   const dpadCellStyle = (cls: MIClass) => {
-    const active = activePrediction === cls;
+    const active = command === cls;
     return {
       borderColor: active ? MI_CLASS_META[cls].color : '#334155',
       backgroundColor: active
@@ -127,7 +144,7 @@ export function GameViewport({
           />
           <div>
             <h2 className="font-pixel text-xs sm:text-sm text-slate-100">
-              02. 8-BIT GAME ARENA
+              03. 8-BIT GAME ARENA
             </h2>
             <p className="font-mono-tech text-xs text-slate-400 mt-0.5">
               Dimensional parallax world · {subject} ({biome.fullName})
@@ -202,7 +219,7 @@ export function GameViewport({
 
               <p className="font-mono-tech text-xs text-slate-300 leading-relaxed">
                 Customize your cat&apos;s coat, hat, and outfit, then press Start
-                to steer with Motor Imagery EEG signals and collect Fish &amp; Yarn.
+                to steer with decoded Motor Imagery EEG and collect Fish &amp; Yarn.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full pt-1">
@@ -283,9 +300,30 @@ export function GameViewport({
             </div>
 
             {/* Bottom-Left Subtle Control Hint */}
-            {mockMode && (
+            {lastResult && (
+              <div
+                className="pointer-events-none absolute top-20 sm:top-3 left-1/2 -translate-x-1/2 bg-[#0C0E14]/90 border-2 px-3 py-2 text-center font-mono-tech text-xs whitespace-nowrap"
+                style={{
+                  borderColor: lastResult.accepted
+                    ? MI_CLASS_META[lastResult.prediction].color
+                    : '#475569',
+                }}
+                aria-live="polite"
+              >
+                <div className="text-slate-100 font-semibold">
+                  #{lastResult.trial} {MI_CLASS_META[lastResult.prediction].shortLabel}{' '}
+                  {lastResult.accepted ? '→ MOVE' : '✕ HOLD'}
+                </div>
+                <div className="text-slate-400">
+                  conf {lastResult.confidence.toFixed(2)} {lastResult.accepted ? '≥' : '<'}{' '}
+                  {threshold.toFixed(2)}
+                </div>
+              </div>
+            )}
+
+            {simulated && (
               <div className="pointer-events-none hidden sm:block absolute bottom-3 left-3 bg-[#0C0E14]/82 border border-[#2A324B] px-2.5 py-1.5 font-mono-tech text-[11px] text-slate-400">
-                WASD / Arrows or Hold D-Pad to steer
+                SIMULATED · WASD / Arrows or D-Pad to steer
               </div>
             )}
 

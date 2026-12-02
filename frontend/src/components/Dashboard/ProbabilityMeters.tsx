@@ -3,6 +3,7 @@ import { MI_CLASSES, MI_CLASS_META, type MIClass, type MIProbabilities } from '.
 interface ProbabilityMetersProps {
   probabilities: MIProbabilities;
   activePrediction: MIClass | null;
+  caption: string;
 }
 
 const SEGMENTS = 16;
@@ -17,6 +18,7 @@ const DIRECTION_GLYPH: Record<MIClass, string> = {
 export function ProbabilityMeters({
   probabilities,
   activePrediction,
+  caption,
 }: ProbabilityMetersProps) {
   return (
     <section className="pixel-panel h-full p-3 flex flex-col gap-2.5">
@@ -25,7 +27,7 @@ export function ProbabilityMeters({
           4-CLASS PROBABILITIES
         </h2>
         <span className="font-mono-tech text-[11px] text-slate-400">
-          SOFTMAX
+          {caption}
         </span>
       </div>
 

@@ -5,6 +5,9 @@ import type { ConnectionStatus, SubjectId } from '../../types/bci';
 
 interface HeaderBarProps {
   status: ConnectionStatus;
+  streamLabel: string;
+  /** Subject fixed by the running stream; null when the user may choose. */
+  lockedSubject: SubjectId | null;
   activeSubject: SubjectId;
   onSelectSubject: (subject: SubjectId) => void;
   mockMode: boolean;
@@ -19,6 +22,8 @@ interface HeaderBarProps {
 
 export function HeaderBar({
   status,
+  streamLabel,
+  lockedSubject,
   activeSubject,
   onSelectSubject,
   mockMode,
@@ -36,14 +41,14 @@ export function HeaderBar({
   const statusColor =
     status === 'CONNECTED'
       ? 'text-[#39FF14]'
-      : status === 'MOCK MODE'
+      : status === 'SIMULATED'
         ? 'text-[#00F0FF]'
         : 'text-[#FFE600]';
 
   const statusDotBg =
     status === 'CONNECTED'
       ? 'bg-[#39FF14]'
-      : status === 'MOCK MODE'
+      : status === 'SIMULATED'
         ? 'bg-[#00F0FF]'
         : 'bg-[#FFE600]';
 
@@ -74,6 +79,7 @@ export function HeaderBar({
                 aria-hidden="true"
               />
               <span className={statusColor}>{status}</span>
+              <span className="text-slate-400 font-normal">{streamLabel}</span>
             </div>
           </div>
 
@@ -87,6 +93,12 @@ export function HeaderBar({
               className="hover:text-[#00F0FF] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               EEG Visualization
+            </a>
+            <a
+              href="#interpretation"
+              className="hover:text-[#3987E5] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Model Interpretation
             </a>
             <a
               href="#game-section"
@@ -106,10 +118,10 @@ export function HeaderBar({
                   ? 'bg-[#0C3642] border-[#00F0FF] text-[#00F0FF]'
                   : 'bg-[#171D2E] text-slate-300 hover:text-white'
               }`}
-              title="Toggle synthetic sliding-window EEG simulation"
+              title="Switch between the live backend and a synthetic signal"
             >
               <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{mockMode ? 'Mock: ON' : 'Live WS'}</span>
+              <span>{mockMode ? 'Simulated' : 'Live WS'}</span>
             </button>
 
             <button
@@ -192,8 +204,13 @@ export function HeaderBar({
                 key={subj}
                 type="button"
                 onClick={() => onSelectSubject(subj)}
-                title={`${subj}: ${biome.fullName}`}
-                className={`pixel-btn px-2 py-1.5 flex items-center justify-between sm:flex-col sm:justify-center whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                disabled={lockedSubject !== null && subj !== lockedSubject}
+                title={
+                  lockedSubject !== null && subj !== lockedSubject
+                    ? `Stream is ${lockedSubject}. Run: python streamer.py --subject ${subj}`
+                    : `${subj}: ${biome.fullName}`
+                }
+                className={`pixel-btn px-2 py-1.5 flex items-center justify-between sm:flex-col sm:justify-center whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-amber-300 ${
                   isActive
                     ? 'bg-[#212A42] border-amber-300 text-white'
                     : 'bg-[#151A28] text-slate-400 hover:text-slate-100 hover:bg-[#1C2336]'
@@ -237,7 +254,7 @@ export function HeaderBar({
             type="text"
             value={draftUrl}
             onChange={(e) => setDraftUrl(e.target.value)}
-            placeholder="ws://localhost:8000/ws"
+            placeholder="ws://127.0.0.1:8000/ws/ui"
             className="w-full bg-[#0B0E17] border-2 border-[#2A324B] px-2.5 py-1.5 font-mono-tech text-xs text-slate-100 focus:outline-none focus:border-[#00F0FF]"
           />
           <div className="flex items-center justify-end gap-2 pt-1">

@@ -1,13 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import type { EEGSample } from '../types/bci';
+import type { EEGFrame, EEGSample } from '../types/bci';
 
 export interface EEGBandChartHandle {
-  pushSamples: (samples: EEGSample[]) => void;
+  pushFrame: (frame: EEGFrame) => void;
   clear: () => void;
 }
 
-const FFT_WINDOW = 64;
-const SAMPLE_RATE_HZ = 80;
+const FFT_WINDOW = 250; // 1 s at 250 Hz, 1 Hz bins
+const MAX_AMPLITUDE_UV = 12;
 const FREQ_BINS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
 
 const CHANNEL_META: Array<{
@@ -15,18 +15,19 @@ const CHANNEL_META: Array<{
   label: string;
   color: string;
 }> = [
-  { key: 'C3', label: 'C3', color: '#00F0FF' },
-  { key: 'Cz', label: 'Cz', color: '#39FF14' },
-  { key: 'C4', label: 'C4', color: '#FF6B00' },
+  { key: 'C3', label: 'C3', color: '#9085E9' },
+  { key: 'Cz', label: 'Cz', color: '#C98500' },
+  { key: 'C4', label: 'C4', color: '#D55181' },
 ];
 
-// Lightweight Goertzel power estimate at a specific frequency (Hz)
-function goertzelPower(
+// Sine amplitude (µV) at one frequency: Hann-windowed Goertzel, coherent gain 0.5
+function goertzelAmplitude(
   ring: Float32Array,
   writeIdx: number,
-  targetHz: number
+  targetHz: number,
+  fs: number
 ): number {
-  const omega = (2 * Math.PI * targetHz) / SAMPLE_RATE_HZ;
+  const omega = (2 * Math.PI * targetHz) / fs;
   const coeff = 2 * Math.cos(omega);
   let q0 = 0;
   let q1 = 0;
@@ -43,12 +44,13 @@ function goertzelPower(
   }
 
   const power = q1 * q1 + q2 * q2 - q1 * q2 * coeff;
-  return Math.max(0, Math.sqrt(power) / (FFT_WINDOW * 0.5));
+  return (4 * Math.sqrt(Math.max(0, power))) / FFT_WINDOW;
 }
 
 export const EEGBandChart = forwardRef<EEGBandChartHandle>(
   function EEGBandChart(_, ref) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const fsRef = useRef(250);
     const buffersRef = useRef<{
       C3: Float32Array;
       Cz: Float32Array;
@@ -74,7 +76,8 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
     });
 
     useImperativeHandle(ref, () => ({
-      pushSamples(samples: EEGSample[]) {
+      pushFrame({ fs, samples }: EEGFrame) {
+        fsRef.current = fs;
         const buf = buffersRef.current;
         for (let i = 0; i < samples.length; i++) {
           const s = samples[i];
@@ -123,7 +126,7 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
         const buf = buffersRef.current;
         const sm = smoothedRef.current;
 
-        // Compute PSD across 4-30 Hz
+        // Amplitude spectrum, 4-30 Hz
         let c3Mu = 0;
         let c4Mu = 0;
 
@@ -131,7 +134,7 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
           const ring = buf[ch.key];
           const targetArr = sm[ch.key];
           for (let b = 0; b < FREQ_BINS.length; b++) {
-            const p = goertzelPower(ring, buf.writeIdx, FREQ_BINS[b]);
+            const p = goertzelAmplitude(ring, buf.writeIdx, FREQ_BINS[b], fsRef.current);
             targetArr[b] += (p - targetArr[b]) * 0.22;
             const hz = FREQ_BINS[b];
             if (hz >= 8 && hz <= 12) {
@@ -203,10 +206,12 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
 
         // Y-axis label
         ctx.textAlign = 'right';
-        ctx.fillText('PSD', padL - 6, padT + 8);
+        for (let r = 0; r <= 3; r++) {
+          const uv = MAX_AMPLITUDE_UV * (1 - r / 3);
+          ctx.fillText(r === 0 ? `${uv}µV` : `${uv}`, padL - 5, padT + (plotH * r) / 3 + 3);
+        }
 
         // Draw spectral lines for C3, Cz, C4
-        const maxPower = 22;
         for (const ch of CHANNEL_META) {
           const vals = sm[ch.key];
           ctx.strokeStyle = ch.color;
@@ -214,7 +219,7 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
           ctx.beginPath();
           for (let b = 0; b < FREQ_BINS.length; b++) {
             const px = xForBin(b);
-            const norm = Math.min(1, vals[b] / maxPower);
+            const norm = Math.min(1, vals[b] / MAX_AMPLITUDE_UV);
             const py = padT + plotH - norm * plotH;
             if (b === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
@@ -225,7 +230,7 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
           ctx.fillStyle = ch.color;
           for (let b = 0; b < FREQ_BINS.length; b++) {
             const px = xForBin(b);
-            const norm = Math.min(1, vals[b] / maxPower);
+            const norm = Math.min(1, vals[b] / MAX_AMPLITUDE_UV);
             const py = padT + plotH - norm * plotH;
             ctx.fillRect(Math.round(px - 1.5), Math.round(py - 1.5), 3, 3);
           }
@@ -240,9 +245,9 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
         ctx.fillStyle = '#94A3B8';
         ctx.font = '9px "JetBrains Mono", monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('C3 ERD (RIGHT)', padL, meterY - 3);
+        ctx.fillText('C3 mu lower', padL, meterY - 3);
         ctx.textAlign = 'right';
-        ctx.fillText('C4 ERD (LEFT)', padL + meterW, meterY - 3);
+        ctx.fillText('C4 mu lower', padL + meterW, meterY - 3);
 
         ctx.fillStyle = '#151B2B';
         ctx.fillRect(padL, meterY, meterW, meterH);
@@ -256,10 +261,10 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
         // Active asymmetry bar
         const fillW = Math.abs(sm.lateralIndex) * (meterW / 2 - 4);
         if (sm.lateralIndex >= 0) {
-          ctx.fillStyle = '#00F0FF';
+          ctx.fillStyle = '#D55181';
           ctx.fillRect(Math.round(centerX + 2), meterY + 2, Math.round(fillW), meterH - 4);
         } else {
-          ctx.fillStyle = '#FF6B00';
+          ctx.fillStyle = '#9085E9';
           ctx.fillRect(
             Math.round(centerX - 2 - fillW),
             meterY + 2,
@@ -284,12 +289,12 @@ export const EEGBandChart = forwardRef<EEGBandChartHandle>(
       <div className="pixel-panel flex flex-col min-h-0 h-full overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b-2 border-[#232B42] bg-[#161B29]">
           <h3 className="font-pixel text-[10px] tracking-wide text-slate-100">
-            SPECTRAL POWER &amp; ERD
+            AMPLITUDE SPECTRUM (LAST 1 s)
           </h3>
           <div className="flex items-center gap-2.5 font-mono-tech text-[10px]">
-            <span className="text-[#00F0FF]">■ C3</span>
-            <span className="text-[#39FF14]">■ Cz</span>
-            <span className="text-[#FF6B00]">■ C4</span>
+            <span className="text-[#9085E9]">■ C3</span>
+            <span className="text-[#C98500]">■ Cz</span>
+            <span className="text-[#D55181]">■ C4</span>
           </div>
         </div>
         <div className="relative flex-1 min-h-[210px] sm:min-h-[240px] bg-[#0B0E17]">

@@ -106,6 +106,7 @@ export class NeuroCatGameEngine {
   // Input / MI state
   private activePrediction: MIClass | null = null;
   private keyboardOverride: MIClass | null = null;
+  private manualEnabled = false;
   private pressedKeys = new Set<string>();
 
   // Entities
@@ -163,6 +164,7 @@ export class NeuroCatGameEngine {
     this.lastTime = performance.now();
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
 
     const loop = (now: number) => {
       const rawDt = (now - this.lastTime) / 1000;
@@ -183,6 +185,7 @@ export class NeuroCatGameEngine {
     }
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
   }
 
   public resize(): void {
@@ -256,12 +259,32 @@ export class NeuroCatGameEngine {
     this.activePrediction = prediction;
   }
 
+  /** Manual steering is for the simulation only, so it cannot inflate a decoded run. */
+  public setManualEnabled(enabled: boolean): void {
+    this.manualEnabled = enabled;
+    this.pressedKeys.clear();
+    this.keyboardOverride = null;
+  }
+
+  public resetScore(): void {
+    this.score = 0;
+    this.collectedCount = 0;
+    this.notifyHUD(0);
+  }
+
   public setManualOverride(override: MIClass | null): void {
+    if (!this.manualEnabled) return;
     this.keyboardOverride = override;
   }
 
+  private handleBlur = (): void => {
+    this.pressedKeys.clear();
+    this.keyboardOverride = null;
+  };
+
   private handleKeyDown = (e: KeyboardEvent): void => {
-    if (!this.isPlaying) return;
+    if (!this.isPlaying || !this.manualEnabled) return;
+    if (e.target instanceof HTMLInputElement) return;
     const key = e.key.toLowerCase();
     if (
       key === 'arrowleft' ||
@@ -273,6 +296,7 @@ export class NeuroCatGameEngine {
       key === 's' ||
       key === 'd'
     ) {
+      e.preventDefault();
       this.pressedKeys.add(key);
       this.updateKeyboardOverride();
     }

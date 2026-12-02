@@ -11,7 +11,7 @@ export type SubjectId =
   | 'A08'
   | 'A09';
 
-export type ConnectionStatus = 'CONNECTED' | 'RECONNECTING' | 'MOCK MODE';
+export type ConnectionStatus = 'CONNECTED' | 'RECONNECTING' | 'SIMULATED';
 
 export interface MIProbabilities {
   left: number;
@@ -26,23 +26,83 @@ export interface EEGSample {
   C4: number;
 }
 
-export interface BCIPacket {
-  subject?: SubjectId;
-  prediction: MIClass;
-  groundTruth?: MIClass | null;
-  probabilities: MIProbabilities;
-  eegSamples: EEGSample[];
-  timestamp: number;
-  isWindowPrediction?: boolean;
+export interface EEGFrame {
+  type: 'eeg';
+  fs: number;
+  samples: EEGSample[];
 }
 
-export interface AccuracyStats {
-  hits: number;
+export interface DecoderWindow {
+  type: 'window';
+  trial: number;
+  /** 0-5; the decision is the last window (final). */
+  index: number;
+  prediction: MIClass;
+  confidence: number;
+  probabilities: MIProbabilities;
+  final: boolean;
+  /** Only present for recorded demo streams. */
+  truth: MIClass | null;
+}
+
+export type StreamState = 'waiting' | 'streaming' | 'lost' | 'ended';
+
+export interface StreamStatus {
+  type: 'status';
+  state: StreamState;
+  subject: SubjectId | null;
+  model: string | null;
+  speed: number;
+  demo: boolean;
+}
+
+export type ServerMessage =
+  | EEGFrame
+  | DecoderWindow
+  | StreamStatus
+  | { type: 'cue'; trial: number }
+  | { type: 'end' };
+
+/** A final decision after the confidence gate. */
+export interface TrialResult {
+  trial: number;
+  prediction: MIClass;
+  confidence: number;
+  accepted: boolean;
+  truth: MIClass | null;
+}
+
+export interface SessionStats {
   total: number;
-  accuracy: number;
-  lastMatch: 'HIT' | 'MISS' | null;
-  currentPrediction: MIClass | null;
-  groundTruth: MIClass | null;
+  /** Final decisions that carried a ground truth. */
+  labeled: number;
+  hits: number;
+  accepted: number;
+  acceptedLabeled: number;
+  acceptedHits: number;
+}
+
+export interface ClassScores {
+  acc: number;
+  kappa: number;
+  n: number;
+  correct: number;
+  confusion: number[][];
+}
+
+export interface SubjectReport {
+  subject: SubjectId;
+  model: string;
+  window: [number, number];
+  n_windows: number;
+  cv_T: ClassScores;
+  eval_E: ClassScores;
+  conf_curve_T: Array<{ threshold: number; coverage: number; acc: number | null }>;
+  conf_threshold: number;
+  bands: Array<[number, number]>;
+  band_acc_T: number[];
+  ch_names: string[];
+  erd_T: Record<'mu' | 'beta', number[][]>;
 }
 
 export type CatActionState = 'WALKING' | 'FLYING';
@@ -93,6 +153,9 @@ export const DEFAULT_CAT_CUSTOMIZATION: CatCustomization = {
   outfit: 'scarf',
 };
 
+/** Class order used by the backend for indices and matrices. */
+export const BACKEND_CLASSES: MIClass[] = ['left', 'right', 'feet', 'tongue'];
+
 export const MI_CLASSES: MIClass[] = ['left', 'right', 'tongue', 'feet'];
 
 export const MI_CLASS_META: Record<
@@ -110,8 +173,8 @@ export const MI_CLASS_META: Record<
     label: 'Left Hand',
     shortLabel: 'LEFT',
     directionLabel: 'MOVE LEFT',
-    color: '#00F0FF',
-    dimColor: '#0A4B54',
+    color: '#3987E5',
+    dimColor: '#173A63',
     channelHint: 'C4 ERD',
   },
   right: {
@@ -134,8 +197,8 @@ export const MI_CLASS_META: Record<
     label: 'Both Feet',
     shortLabel: 'FEET',
     directionLabel: 'MOVE DOWN',
-    color: '#39FF14',
-    dimColor: '#15540B',
+    color: '#199E70',
+    dimColor: '#0B4531',
     channelHint: 'Cz ERD',
   },
 };
