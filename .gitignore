@@ -1,0 +1,8 @@
+venv/
+__pycache__/
+backend/data/raw/
+backend/models/
+*.pt
+*.joblib
+node_modules/
+frontend/dist/
