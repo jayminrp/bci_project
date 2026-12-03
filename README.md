@@ -24,7 +24,7 @@
 | `engine.py` | จับคู่ cue กับข้อมูล ทำนาย 6 หน้าต่างต่อ trial |
 | `server.py` | WebSocket และ API รายงาน |
 | `train_ensemble.py` | ฝึกด้วย session T และสร้างรายงานแปลผล |
-| `experiments/article_stats.py`, `article_leakage.py`, `article_figures.py` | ตัวเลขสถิติ การจำลอง data leakage และรูปที่ 1-3 ของบทความ |
+| `experiments/article_stats.py`, `article_shin.py`, `article_leakage.py`, `article_figures.py` | ตัวเลขสถิติ การเทียบกับ Shin และ Chung การจำลอง data leakage และรูปที่ 1-3 ของบทความ |
 
 รูปแบบข้อความอยู่ใน [docs/contract.md](docs/contract.md)
 
