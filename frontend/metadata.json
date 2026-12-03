@@ -1,6 +1,0 @@
-{
-  "name": "NeuroCat 2A — 8-Bit EEG Motor Imagery Game",
-  "description": "Real-time BCI Competition IV 2a EEG Motor Imagery 2D pixel-art game and brain telemetry monitor with 9 procedural subject biomes.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
