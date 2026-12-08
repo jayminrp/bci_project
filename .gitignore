@@ -6,3 +6,4 @@ backend/models/
 *.joblib
 node_modules/
 frontend/dist/
+*.docx

@@ -62,7 +62,7 @@ export function HeaderBar({
           {/* Brand Title & Connection Telemetry */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
             <h1 className="font-pixel text-xs sm:text-[13px] tracking-tight text-amber-300 whitespace-nowrap shrink-0">
-              NEUROCAT 2A
+              NEUROPLAY
             </h1>
             <div
               className="flex items-center gap-2 font-mono-tech text-[11px] font-semibold whitespace-nowrap shrink-0"

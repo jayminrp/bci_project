@@ -206,7 +206,7 @@ export function GameViewport({
               </div>
 
               <h3 className="font-pixel text-sm sm:text-base text-amber-300 leading-relaxed">
-                NEUROCAT ADVENTURE
+                NEUROPLAY ADVENTURE
               </h3>
 
               <div className="bg-[#0B0E17] border-2 border-[#232B42] px-8 py-4">
